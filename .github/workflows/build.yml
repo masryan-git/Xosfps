@@ -1,19 +1,35 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      zip:
+        description: 'Nama zip yang dibuild (kosongkan = zip yang paling baru diunggah)'
+        required: false
+        default: ''
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - id: zip
+        env:
+          PILIHAN: ${{ github.event.inputs.zip }}
         run: |
-          ZIP=$(ls XosFps-*.zip | sort -V | tail -1)
+          if [ -n "$PILIHAN" ]; then
+            ZIP="$PILIHAN"
+          else
+            # zip dengan commit terbaru; bila sama, ambil nomor versi tertinggi
+            ZIP=$(for f in XosFps-*.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -t' ' -k1,1n -k2,2V | tail -1 | cut -d' ' -f2-)
+          fi
+          [ -f "$ZIP" ] || { echo "Zip tidak ditemukan: $ZIP"; exit 1; }
           echo "Memakai $ZIP"
-          unzip "$ZIP" -d src
+          unzip -q "$ZIP" -d src
           echo "nama=$(basename "$ZIP" .zip)" >> "$GITHUB_OUTPUT"
       - run: cd src && gradle assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
